@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CloudBot MC — Panel Botów</title>
+<script src="/socket.io/socket.io.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.11.0/dist/tabler-icons.min.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d1117;
+  --bg2: #161b22;
+  --bg3: #21262d;
+  --border: #30363d;
+  --border2: #21262d;
+  --text: #e6edf3;
+  --text2: #c9d1d9;
+  --muted: #8b949e;
+  --dim: #6e7681;
+  --green: #3fb950;
+  --green-bg: #0d2a1e;
+  --green-border: #238636;
+  --yellow: #d29922;
+  --red: #f85149;
+  --blue: #79c0ff;
+  --font-mono: 'Courier New', 'Consolas', monospace;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5; overflow: hidden; }
+
+/* TOPBAR */
+.topbar { height: 48px; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 4px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; }
+.logo { color: var(--green); font-weight: 700; font-size: 16px; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; margin-right: 20px; }
+.logo-dot { width: 9px; height: 9px; background: var(--green); border-radius: 50%; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.85)} }
+.nav-tab { padding: 0 14px; height: 48px; display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s; user-select: none; }
+.nav-tab:hover { color: var(--text); }
+.nav-tab.active { color: var(--green); border-bottom-color: var(--green); }
+.nav-tab i { font-size: 15px; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.cloud-badge { background: var(--green-bg); border: 1px solid var(--green-border); color: var(--green); padding: 3px 10px; border-radius: 20px; font-size: 11px; display: flex; align-items: center; gap: 5px; }
+
+/* LAYOUT */
+.layout { display: flex; height: calc(100vh - 48px); margin-top: 48px; }
+.sidebar { width: 220px; background: var(--bg); border-right: 1px solid var(--border2); padding: 10px 8px; overflow-y: auto; flex-shrink: 0; }
+.sb-label { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.8px; padding: 10px 10px 4px; }
+.sb-item { padding: 7px 10px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; transition: all 0.12s; user-select: none; }
+.sb-item:hover { background: var(--bg2); color: var(--text); }
+.sb-item.active { background: var(--green-bg); color: var(--green); }
+.sb-item i { font-size: 15px; }
+.sb-badge { margin-left: auto; background: var(--bg3); padding: 1px 7px; border-radius: 10px; font-size: 10px; color: var(--dim); }
+.sb-badge.green { background: var(--green-bg); color: var(--green); }
+
+/* MAIN */
+.main { flex: 1; overflow-y: auto; padding: 20px; }
+.page { display: none; }
+.page.active { display: block; }
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.page-title { font-size: 16px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.page-title i { color: var(--green); font-size: 18px; }
+
+/* STAT CARDS */
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+.stat { background: var(--bg2); border: 1px solid var(--border2); border-radius: 8px; padding: 14px; }
+.stat-label { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; }
+.stat-num { font-size: 26px; font-weight: 700; font-family: var(--font-mono); }
+.stat-num.green { color: var(--green); }
+.stat-num.yellow { color: var(--yellow); }
+.stat-num.red { color: var(--red); }
+.stat-sub { font-size: 10px; color: var(--dim); margin-top: 3px; }
+
+/* BOT CARDS */
+.bot-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.bot-card { background: var(--bg2); border: 1px solid var(--border2); border-left: 3px solid var(--dim); border-radius: 8px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; transition: border-color 0.2s; }
+.bot-card.online { border-left-color: var(--green); }
+.bot-card.offline { border-left-color: var(--dim); }
+.bot-card.connecting { border-left-color: var(--yellow); }
+.bot-avatar { width: 38px; height: 38px; background: var(--bg3); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.bot-info { min-width: 0; }
+.bot-name { font-size: 13px; font-weight: 600; }
+.bot-addr { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 4px; }
+.bot-addr i { font-size: 11px; }
+.bot-meta { margin-left: auto; text-align: right; flex-shrink: 0; }
+.bot-status-row { display: flex; align-items: center; gap: 5px; justify-content: flex-end; margin-bottom: 3px; font-size: 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.dot.green { background: var(--green); box-shadow: 0 0 5px #3fb95066; }
+.dot.gray { background: var(--dim); }
+.dot.yellow { background: var(--yellow); animation: pulse 1.2s infinite; }
+.bot-uptime { font-size: 10px; color: var(--dim); font-family: var(--font-mono); }
+.bot-actions { display: flex; gap: 5px; margin-left: 12px; flex-shrink: 0; }
+.empty { text-align: center; padding: 50px 20px; color: var(--dim); }
+.empty i { font-size: 48px; display: block; margin-bottom: 12px; color: var(--border); }
+.empty p { font-size: 13px; }
+
+/* BUTTONS */
+.btn { border-radius: 6px; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; transition: all 0.12s; font-family: inherit; border: 1px solid var(--border); background: var(--bg3); color: var(--muted); padding: 6px 10px; }
+.btn:hover { background: var(--border); color: var(--text); }
+.btn.primary { background: var(--green-border); border-color: #2ea043; color: #fff; padding: 8px 16px; font-size: 13px; }
+.btn.primary:hover { background: #2ea043; }
+.btn.outline { background: transparent; padding: 8px 16px; font-size: 13px; color: var(--muted); }
+.btn.outline:hover { background: var(--bg2); color: var(--text); }
+.btn.danger:hover { background: #2d1313; border-color: var(--red); color: var(--red); }
+.btn.success:hover { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+.btn i { font-size: 14px; }
+.actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* SETTINGS */
+.section { background: var(--bg2); border: 1px solid var(--border2); border-radius: 8px; padding: 16px; margin-bottom: 14px; }
+.section-title { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 14px; display: flex; align-items: center; gap: 6px; }
+.section-title i { color: var(--green); font-size: 14px; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border2); margin-bottom: 7px; }
+.toggle-label { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+.toggle-label i { color: var(--green); font-size: 14px; }
+.toggle { width: 38px; height: 20px; background: var(--bg3); border-radius: 10px; cursor: pointer; position: relative; border: 1px solid var(--border); transition: background 0.2s; flex-shrink: 0; }
+.toggle.on { background: var(--green-border); border-color: #2ea043; }
+.toggle::after { content:''; position:absolute; left:2px; top:2px; width:14px; height:14px; background:#8b949e; border-radius:50%; transition:all 0.2s; }
+.toggle.on::after { left:20px; background:#fff; }
+
+/* FIELDS */
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.4px; }
+.field input, .field select, .field textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 7px 10px; border-radius: 6px; font-size: 13px; font-family: var(--font-mono); outline: none; transition: border-color 0.15s; }
+.field input:focus, .field select:focus { border-color: var(--green); }
+.field select option { background: var(--bg2); }
+.field-row { display: grid; gap: 10px; }
+.field-row.two { grid-template-columns: 1fr 1fr; }
+.field-row.three { grid-template-columns: 2fr 1fr 1fr; }
+
+/* SPAM */
+.spam-entry { display: flex; gap: 7px; align-items: center; margin-bottom: 8px; }
+.spam-entry input { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 12px; font-family: var(--font-mono); outline: none; }
+.spam-entry input:focus { border-color: var(--green); }
+.spam-entry .cmd { flex: 1; }
+.spam-entry .interval { width: 72px; }
+
+/* CHAT */
+.chat-box { background: var(--bg); border: 1px solid var(--border2); border-radius: 6px; padding: 10px; height: 220px; overflow-y: auto; font-size: 12px; font-family: var(--font-mono); line-height: 1.7; margin-bottom: 8px; }
+.chat-line { padding: 1px 0; word-break: break-word; }
+.chat-line.sys { color: var(--dim); }
+.chat-line.ok { color: var(--green); }
+.chat-line.warn { color: var(--yellow); }
+.chat-line.err { color: var(--red); }
+.chat-line.chat span.nick { color: var(--green); }
+.chat-line.msg { color: var(--text2); }
+.chat-input-row { display: flex; gap: 7px; }
+.chat-input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 7px 10px; border-radius: 6px; font-size: 12px; font-family: var(--font-mono); outline: none; }
+.chat-input:focus { border-color: var(--green); }
+
+/* CONSOLE */
+.console-out { background: var(--bg); border: 1px solid var(--border2); border-radius: 6px; padding: 12px; min-height: 320px; max-height: 60vh; overflow-y: auto; font-size: 12px; font-family: var(--font-mono); line-height: 1.7; }
+.log-line { display: flex; gap: 10px; padding: 1px 0; word-break: break-word; }
+.log-time { color: var(--dim); flex-shrink: 0; }
+.log-bot { color: var(--blue); flex-shrink: 0; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-type-ok { color: var(--green); }
+.log-type-err { color: var(--red); }
+.log-type-warn { color: var(--yellow); }
+.log-type-info { color: var(--blue); }
+.log-type-chat { color: var(--text2); }
+.log-type-msg { color: var(--muted); }
+
+/* PROXY */
+.proxy-item { background: var(--bg); border: 1px solid var(--border2); border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; font-size: 12px; font-family: var(--font-mono); }
+.pill { padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: -apple-system, sans-serif; font-weight: 600; }
+.pill.free { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+.pill.custom { background: #0c1a2e; color: var(--blue); border: 1px solid #1f6feb; }
+
+/* MODAL */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 200; align-items: center; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 22px; width: 480px; max-width: 95vw; max-height: 90vh; overflow-y: auto; }
+.modal-title { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+.modal-title i { color: var(--green); font-size: 18px; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border2); }
+
+/* UPTIME TIMER */
+.uptime { font-size: 10px; color: var(--dim); font-family: var(--font-mono); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo"><span class="logo-dot"></span> CloudBot MC</div>
+  <div class="nav-tab active" data-page="dashboard"><i class="ti ti-layout-dashboard"></i> Dashboard</div>
+  <div class="nav-tab" data-page="bots"><i class="ti ti-robot"></i> Boty</div>
+  <div class="nav-tab" data-page="settings"><i class="ti ti-adjustments-horizontal"></i> Ustawienia</div>
+  <div class="nav-tab" data-page="console"><i class="ti ti-terminal"></i> Konsola</div>
+  <div class="nav-tab" data-page="proxy"><i class="ti ti-network"></i> Proxy</div>
+  <div class="topbar-right">
+    <span class="cloud-badge"><i class="ti ti-cloud" style="font-size:12px"></i> Chmura aktywna</span>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb-label">Boty</div>
+    <div class="sb-item active" data-page="dashboard"><i class="ti ti-layout-dashboard"></i> Dashboard <span class="sb-badge green" id="sb-online">0</span></div>
+    <div class="sb-item" data-page="console"><i class="ti ti-terminal-2"></i> Konsola</div>
+    <div class="sb-label">Akcje</div>
+    <div class="sb-item" id="sb-addbottom"><i class="ti ti-plus"></i> Dodaj bota</div>
+    <div class="sb-item" id="sb-startall"><i class="ti ti-player-play"></i> Start wszystkich</div>
+    <div class="sb-item" id="sb-stopall"><i class="ti ti-player-stop"></i> Stop wszystkich</div>
+    <div class="sb-label">Narzędzia</div>
+    <div class="sb-item" data-page="proxy"><i class="ti ti-shield-lock"></i> Proxy</div>
+    <div class="sb-item" data-page="settings"><i class="ti ti-settings"></i> Ustawienia</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="stats-row">
+        <div class="stat"><div class="stat-label">Boty online</div><div class="stat-num green" id="stat-online">0</div><div class="stat-sub">aktywnych botów</div></div>
+        <div class="stat"><div class="stat-label">Offline</div><div class="stat-num red" id="stat-offline">0</div><div class="stat-sub">zatrzymanych</div></div>
+        <div class="stat"><div class="stat-label">Łącznie</div><div class="stat-num" id="stat-total">0</div><div class="stat-sub">botów</div></div>
+        <div class="stat"><div class="stat-label">Serwer</div><div class="stat-num green" style="font-size:16px;padding-top:4px">Online</div><div class="stat-sub">chmura działa</div></div>
+      </div>
+
+      <div class="page-header">
+        <div class="page-title"><i class="ti ti-robot"></i> Twoje boty</div>
+        <button class="btn primary" id="btn-addbot"><i class="ti ti-plus"></i> Dodaj bota</button>
+      </div>
+
+      <div class="bot-list" id="bot-list">
+        <div class="empty" id="empty-state">
+          <i class="ti ti-robot-off"></i>
+          <p>Brak botów. Dodaj pierwszego bota!</p>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button class="btn outline" id="btn-startall"><i class="ti ti-player-play"></i> Start wszystkich</button>
+        <button class="btn outline" id="btn-stopall"><i class="ti ti-player-stop"></i> Stop wszystkich</button>
+      </div>
+    </div>
+
+    <!-- BOTY PAGE -->
+    <div class="page" id="page-bots">
+      <div class="page-header">
+        <div class="page-title"><i class="ti ti-robot"></i> Zarządzanie botami</div>
+        <button class="btn primary" id="btn-addbot2"><i class="ti ti-plus"></i> Nowy bot</button>
+      </div>
+      <div class="section">
+        <div class="section-title"><i class="ti ti-info-circle"></i> O botach</div>
+        <p style="font-size:12px;color:var(--muted);line-height:1.8">
+          Boty działają 24/7 w chmurze na serwerze Railway. Każdy bot obsługuje: <b style="color:var(--text)">Anti-AFK</b> (losowe ruchy, skakanie, kucanie), <b style="color:var(--text)">auto-reconnect</b> po kicku, <b style="color:var(--text)">wiadomości powitalne</b>, <b style="color:var(--text)">spam komend</b> z interwałem.<br><br>
+          Boty online pozostają połączone nawet gdy zamkniesz tę stronę — działają na serwerze.
+        </p>
+      </div>
+      <div class="section">
+        <div class="section-title"><i class="ti ti-list"></i> Lista botów (zarządzaj z Dashboard)</div>
+        <div id="bots-list-info" style="font-size:12px;color:var(--muted)">Wróć do Dashboard aby zarządzać botami.</div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" id="page-settings">
+      <div class="page-header">
+        <div class="page-title"><i class="ti ti-adjustments-horizontal"></i> Ustawienia globalne</div>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><i class="ti ti-shield"></i> Anti-AFK (domyślne dla nowych botów)</div>
+        <div class="toggle-row"><div class="toggle-label"><i class="ti ti-run"></i> Losowe ruchy Anti-AFK</div><div class="toggle on" id="def-antiafk" onclick="this.classList.toggle('on')"></div></div>
+        <div class="toggle-row"><div class="toggle-label"><i class="ti ti-arrow-up"></i> Skakanie</div><div class="toggle on" id="def-jump" onclick="this.classList.toggle('on')"></div></div>
+        <div class="toggle-row"><div class="toggle-label"><i class="ti ti-user-down"></i> Kucanie (sneak)</div><div class="toggle" id="def-sneak" onclick="this.classList.toggle('on')"></div></div>
+        <div class="toggle-row"><div class="toggle-label"><i class="ti ti-eye"></i> Losowe obroty głowy</div><div class="toggle on" id="def-rotate" onclick="this.classList.toggle('on')"></div></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><i class="ti ti-refresh"></i> Auto-reconnect</div>
+        <div class="toggle-row"><div class="toggle-label"><i class="ti ti-plug-connected"></i> Auto-reconnect po kicku/rozłączeniu</div><div class="toggle on" id="def-reconnect" onclick="this.classList.toggle('on')"></div></div>
+        <div class="field" style="margin-top:10px;max-width:200px">
+          <label>Opóźnienie reconnectu (s)</label>
+          <input type="number" value="5" min="1" max="120">
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><i class="ti ti-message"></i> Domyślne wiadomości</div>
+        <div class="field"><label>Wiadomość po dołączeniu</label><input type="text" placeholder="np. /server survival" value="/server survival"></div>
+        <div class="field"><label>Wiadomość po zmianie świata</label><input type="text" placeholder="np. /afk"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><i class="ti ti-repeat"></i> Spam komend (dotyczy wszystkich botów)</div>
+        <div id="global-spam"></div>
+        <button class="btn" onclick="addGlobalSpam()" style="margin-top:4px"><i class="ti ti-plus"></i> Dodaj komendę</button>
+      </div>
+
+      <button class="btn primary"><i class="ti ti-device-floppy"></i> Zapisz ustawienia</button>
+    </div>
+
+    <!-- CONSOLE -->
+    <div class="page" id="page-console">
+      <div class="page-header">
+        <div class="page-title"><i class="ti ti-terminal"></i> Konsola / Logi</div>
+        <div class="actions-row">
+          <select id="console-filter" style="background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:6px;font-size:12px;outline:none">
+            <option value="all">Wszystkie boty</option>
+          </select>
+          <button class="btn" onclick="clearConsole()"><i class="ti ti-trash"></i> Wyczyść</button>
+        </div>
+      </div>
+      <div class="console-out" id="console-out">
+        <div class="log-line"><span class="log-time">--:--:--</span><span class="log-type-info">System gotowy. Oczekiwanie na boty...</span></div>
+      </div>
+    </div>
+
+    <!-- PROXY -->
+    <div class="page" id="page-proxy">
+      <div class="page-header">
+        <div class="page-title"><i class="ti ti-network"></i> Proxy</div>
+      </div>
+      <div class="section">
+        <div class="section-title"><i class="ti ti-info-circle"></i> Czym jest proxy?</div>
+        <p style="font-size:12px;color:var(--muted);line-height:1.8">Proxy pozwala botowi łączyć się przez inny adres IP — zmniejsza ryzyko bana. Każdy bot może mieć osobne proxy. Podaj adres SOCKS5.</p>
+      </div>
+      <div class="section">
+        <div class="section-title"><i class="ti ti-plus"></i> Dodaj własne proxy (SOCKS5)</div>
+        <div class="field-row two">
+          <div class="field"><label>Adres hosta</label><input type="text" id="proxy-host" placeholder="185.0.0.1"></div>
+          <div class="field"><label>Port</label><input type="number" id="proxy-port" placeholder="1080"></div>
+        </div>
+        <div class="field-row two">
+          <div class="field"><label>Login (opcjonalnie)</label><input type="text" id="proxy-user" placeholder="user"></div>
+          <div class="field"><label>Hasło (opcjonalnie)</label><input type="password" id="proxy-pass" placeholder="••••••"></div>
+        </div>
+        <button class="btn primary" onclick="addProxy()"><i class="ti ti-plus"></i> Zapisz proxy</button>
+      </div>
+      <div class="section">
+        <div class="section-title"><i class="ti ti-list"></i> Zapisane proxy</div>
+        <div id="proxy-list"><div style="color:var(--dim);font-size:12px">Brak zapisanych proxy.</div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- MODAL: Dodaj bota -->
+<div class="modal-overlay" id="modal-addbot">
+  <div class="modal">
+    <div class="modal-title"><i class="ti ti-robot-face"></i> Dodaj nowego bota</div>
+
+    <div class="field"><label>Nick Minecraft (nazwa bota)</label><input type="text" id="new-name" placeholder="np. Steve_AFK" autocomplete="off"></div>
+
+    <div class="field-row three">
+      <div class="field"><label>Adres serwera</label><input type="text" id="new-host" placeholder="hypixel.net"></div>
+      <div class="field"><label>Port</label><input type="number" id="new-port" value="25565"></div>
+      <div class="field"><label>Wersja</label>
+        <select id="new-version">
+          <option value="1.21.4">1.21.4</option>
+          <option value="1.20.4">1.20.4</option>
+          <option value="1.19.4">1.19.4</option>
+          <option value="1.18.2">1.18.2</option>
+          <option value="1.16.5">1.16.5</option>
+          <option value="1.12.2">1.12.2</option>
+          <option value="1.8.9">1.8.9</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-row two">
+      <div class="field"><label>Typ konta</label>
+        <select id="new-auth" onchange="togglePasswordField()">
+          <option value="offline">Offline (cracked)</option>
+          <option value="microsoft">Microsoft (premium)</option>
+        </select>
+      </div>
+      <div class="field" id="password-field" style="display:none"><label>Hasło / E-mail</label><input type="text" id="new-password" placeholder="email@example.com"></div>
+    </div>
+
+    <div class="field"><label>Wiadomość po dołączeniu (opcjonalnie)</label><input type="text" id="new-joinmsg" placeholder="np. /server survival"></div>
+    <div class="field"><label>Wiadomość po zmianie świata (opcjonalnie)</label><input type="text" id="new-worldmsg" placeholder="np. /afk"></div>
+
+    <div class="toggle-row"><div class="toggle-label"><i class="ti ti-shield"></i> Anti-AFK (losowe ruchy)</div><div class="toggle on" id="new-antiafk" onclick="this.classList.toggle('on')"></div></div>
+    <div class="toggle-row" style="margin-top:7px"><div class="toggle-label"><i class="ti ti-refresh"></i> Auto-reconnect po kicku</div><div class="toggle on" id="new-reconnect" onclick="this.classList.toggle('on')"></div></div>
+
+    <div id="proxy-select-section" style="margin-top:10px">
+      <div class="field"><label>Proxy (opcjonalnie)</label>
+        <select id="new-proxy" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:6px;font-size:13px;width:100%;outline:none">
+          <option value="">Brak proxy</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn outline" onclick="closeModal('modal-addbot')">Anuluj</button>
+      <button class="btn primary" onclick="submitAddBot()"><i class="ti ti-player-play"></i> Uruchom bota</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Chat z botem -->
+<div class="modal-overlay" id="modal-chat">
+  <div class="modal" style="width:520px">
+    <div class="modal-title"><i class="ti ti-message-circle"></i> Chat — <span id="chat-bot-name">Bot</span></div>
+    <div class="chat-box" id="chat-box"></div>
+    <div class="chat-input-row">
+      <input class="chat-input" type="text" id="chat-input" placeholder="Wyślij wiadomość lub komendę..." maxlength="256">
+      <button class="btn success" onclick="sendChatMsg()" style="padding:7px 12px"><i class="ti ti-send"></i></button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn outline" onclick="closeModal('modal-chat')">Zamknij</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const socket = io();
+let bots = [];
+let activeChatBotId = null;
+let proxies = JSON.parse(localStorage.getItem('proxies') || '[]');
+let globalSpamCount = 0;
+
+// ---- NAVIGATION ----
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.sb-item[data-page]').forEach(t => t.classList.remove('active'));
+  const pg = document.getElementById('page-' + name);
+  if (pg) pg.classList.add('active');
+  document.querySelectorAll('[data-page="' + name + '"]').forEach(el => el.classList.add('active'));
+}
+
+document.querySelectorAll('.nav-tab[data-page], .sb-item[data-page]').forEach(el => {
+  el.addEventListener('click', () => showPage(el.dataset.page));
+});
+
+// ---- SOCKET ----
+socket.on('connect', () => addConsoleLine(null, 'ok', 'Połączono z serwerem'));
+socket.on('disconnect', () => addConsoleLine(null, 'err', 'Utracono połączenie z serwerem'));
+
+socket.on('bots:list', (list) => {
+  bots = list;
+  renderBots();
+  updateStats();
+  updateSidebarCount();
+});
+
+socket.on('bot:removed', ({ id }) => {
+  bots = bots.filter(b => b.id !== id);
+  renderBots();
+  updateStats();
+});
+
+socket.on('bot:log', ({ id, time, type, message }) => {
+  addConsoleLine(id, type, message, time);
+  if (activeChatBotId === id && (type === 'chat' || type === 'msg')) {
+    addChatLine(type, message);
+  }
+});
+
+// ---- RENDER BOTS ----
+function renderBots() {
+  const list = document.getElementById('bot-list');
+  const empty = document.getElementById('empty-state');
+  if (!bots.length) {
+    list.innerHTML = '';
+    list.appendChild(empty);
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  list.innerHTML = '';
+  bots.forEach(bot => {
+    const card = document.createElement('div');
+    card.className = 'bot-card ' + bot.status;
+    card.id = 'botcard-' + bot.id;
+    const statusColor = bot.status === 'online' ? 'var(--green)' : bot.status === 'connecting' ? 'var(--yellow)' : 'var(--dim)';
+    const statusLabel = bot.status === 'online' ? 'Online' : bot.status === 'connecting' ? 'Łączenie...' : 'Offline';
+    const dotClass = bot.status === 'online' ? 'green' : bot.status === 'connecting' ? 'yellow' : 'gray';
+    const uptime = formatUptime(bot.uptime || 0);
+    card.innerHTML = `
+      <div class="bot-avatar">🤖</div>
+      <div class="bot-info">
+        <div class="bot-name">${esc(bot.name)}</div>
+        <div class="bot-addr"><i class="ti ti-server" style="font-size:11px"></i>${esc(bot.host)}:${bot.port} &nbsp;·&nbsp; v${esc(bot.version)}</div>
+      </div>
+      <div class="bot-meta">
+        <div class="bot-status-row"><span class="dot ${dotClass}"></span><span style="color:${statusColor};font-size:12px">${statusLabel}</span></div>
+        <div class="uptime">${uptime}</div>
+      </div>
+      <div class="bot-actions">
+        <button class="btn" onclick="openChat('${bot.id}')" title="Chat"><i class="ti ti-message-circle"></i></button>
+        ${bot.status === 'online' || bot.status === 'connecting'
+          ? `<button class="btn success" onclick="reconnectBot('${bot.id}')" title="Reconnect"><i class="ti ti-refresh"></i></button>
+             <button class="btn danger" onclick="stopBot('${bot.id}')" title="Stop"><i class="ti ti-player-stop"></i></button>`
+          : `<button class="btn success" onclick="startBot('${bot.id}')" title="Start"><i class="ti ti-player-play"></i></button>`
+        }
+        <button class="btn danger" onclick="deleteBot('${bot.id}')" title="Usuń"><i class="ti ti-trash"></i></button>
+      </div>`;
+    list.appendChild(card);
+  });
+}
+
+function updateStats() {
+  document.getElementById('stat-online').textContent = bots.filter(b => b.status === 'online').length;
+  document.getElementById('stat-offline').textContent = bots.filter(b => b.status === 'offline').length;
+  document.getElementById('stat-total').textContent = bots.length;
+}
+
+function updateSidebarCount() {
+  const n = bots.filter(b => b.status === 'online').length;
+  document.getElementById('sb-online').textContent = n;
+}
+
+function formatUptime(sec) {
+  if (!sec) return '—';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  if (h > 0) return h + 'h ' + m + 'm';
+  if (m > 0) return m + 'm ' + s + 's';
+  return s + 's';
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ---- ADD BOT ----
+document.getElementById('btn-addbot').onclick = openAddBot;
+document.getElementById('btn-addbot2').onclick = openAddBot;
+document.getElementById('sb-addbottom').onclick = openAddBot;
+
+function openAddBot() {
+  updateProxySelect();
+  document.getElementById('modal-addbot').classList.add('open');
+}
+
+function togglePasswordField() {
+  const auth = document.getElementById('new-auth').value;
+  document.getElementById('password-field').style.display = auth === 'microsoft' ? 'block' : 'none';
+}
+
+function submitAddBot() {
+  const name = document.getElementById('new-name').value.trim();
+  const host = document.getElementById('new-host').value.trim();
+  if (!name || !host) { alert('Podaj nick i adres serwera!'); return; }
+  const proxyVal = document.getElementById('new-proxy').value;
+  const proxy = proxyVal ? proxies.find(p => p.host + ':' + p.port === proxyVal) || null : null;
+
+  fetch('/api/bots', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      host,
+      port: document.getElementById('new-port').value || 25565,
+      version: document.getElementById('new-version').value,
+      auth: document.getElementById('new-auth').value,
+      password: document.getElementById('new-password').value || null,
+      antiafk: document.getElementById('new-antiafk').classList.contains('on'),
+      reconnect: document.getElementById('new-reconnect').classList.contains('on'),
+      joinMessage: document.getElementById('new-joinmsg').value.trim(),
+      worldMessage: document.getElementById('new-worldmsg').value.trim(),
+      proxy
+    })
+  }).then(r => r.json()).then(() => {
+    closeModal('modal-addbot');
+    document.getElementById('new-name').value = '';
+    document.getElementById('new-host').value = '';
+    document.getElementById('new-joinmsg').value = '';
+    document.getElementById('new-worldmsg').value = '';
+  });
+}
+
+// ---- BOT ACTIONS ----
+function stopBot(id) { socket.emit('bot:stop', { id }); }
+function startBot(id) { socket.emit('bot:start', { id }); }
+function reconnectBot(id) { socket.emit('bot:reconnect', { id }); }
+function deleteBot(id) { if (confirm('Usunąć bota?')) socket.emit('bot:delete', { id }); }
+
+document.getElementById('btn-startall').onclick = () => bots.forEach(b => startBot(b.id));
+document.getElementById('btn-stopall').onclick = () => bots.forEach(b => stopBot(b.id));
+document.getElementById('sb-startall').onclick = () => bots.forEach(b => startBot(b.id));
+document.getElementById('sb-stopall').onclick = () => bots.forEach(b => stopBot(b.id));
+
+// ---- CHAT ----
+function openChat(id) {
+  activeChatBotId = id;
+  const bot = bots.find(b => b.id === id);
+  document.getElementById('chat-bot-name').textContent = bot ? bot.name : id;
+  const box = document.getElementById('chat-box');
+  box.innerHTML = '';
+  fetch('/api/bots/' + id + '/logs').then(r => r.json()).then(logs => {
+    logs.forEach(l => {
+      if (l.type === 'chat' || l.type === 'msg' || l.type === 'ok' || l.type === 'warn' || l.type === 'err') {
+        addChatLine(l.type, l.message);
+      }
+    });
+    box.scrollTop = box.scrollHeight;
+  });
+  document.getElementById('modal-chat').classList.add('open');
+  setTimeout(() => document.getElementById('chat-input').focus(), 100);
+}
+
+function addChatLine(type, msg) {
+  const box = document.getElementById('chat-box');
+  const div = document.createElement('div');
+  div.className = 'chat-line ' + type;
+  if (type === 'chat') {
+    const m = msg.match(/^(<[^>]+>)\s*(.*)/);
+    if (m) { div.innerHTML = '<span class="nick">' + esc(m[1]) + '</span> ' + esc(m[2]); }
+    else div.textContent = msg;
+  } else { div.textContent = msg; }
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function sendChatMsg() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if (!msg || !activeChatBotId) return;
+  socket.emit('bot:chat', { id: activeChatBotId, message: msg });
+  input.value = '';
+}
+
+document.getElementById('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendChatMsg(); });
+
+// ---- CONSOLE ----
+let consoleLines = [];
+function addConsoleLine(botId, type, message, time) {
+  const timeStr = time || new Date().toLocaleTimeString('pl-PL', { hour12: false });
+  const bot = botId ? bots.find(b => b.id === botId) : null;
+  const botName = bot ? bot.name : null;
+  consoleLines.push({ botId, botName, type, message, timeStr });
+  if (consoleLines.length > 500) consoleLines.shift();
+  renderConsole();
+}
+
+function renderConsole() {
+  const filter = document.getElementById('console-filter').value;
+  const out = document.getElementById('console-out');
+  const relevant = filter === 'all' ? consoleLines : consoleLines.filter(l => {
+    const bot = bots.find(b => b.id === l.botId);
+    return bot && bot.name === filter;
+  });
+  out.innerHTML = relevant.map(l => `
+    <div class="log-line">
+      <span class="log-time">${l.timeStr}</span>
+      ${l.botName ? `<span class="log-bot">[${esc(l.botName)}]</span>` : ''}
+      <span class="log-type-${l.type}">${esc(l.message)}</span>
+    </div>`).join('');
+  out.scrollTop = out.scrollHeight;
+}
+
+function clearConsole() { consoleLines = []; document.getElementById('console-out').innerHTML = ''; }
+
+document.getElementById('console-filter').addEventListener('change', renderConsole);
+
+// Update console filter options when bots change
+function updateConsoleFilter() {
+  const sel = document.getElementById('console-filter');
+  const current = sel.value;
+  sel.innerHTML = '<option value="all">Wszystkie boty</option>';
+  bots.forEach(b => {
+    const opt = document.createElement('option');
+    opt.value = b.name; opt.textContent = b.name;
+    sel.appendChild(opt);
+  });
+  sel.value = current;
+}
+
+// ---- PROXY ----
+function addProxy() {
+  const host = document.getElementById('proxy-host').value.trim();
+  const port = document.getElementById('proxy-port').value;
+  if (!host || !port) { alert('Podaj host i port proxy'); return; }
+  proxies.push({ host, port: parseInt(port), user: document.getElementById('proxy-user').value, pass: document.getElementById('proxy-pass').value });
+  localStorage.setItem('proxies', JSON.stringify(proxies));
+  renderProxies();
+  document.getElementById('proxy-host').value = '';
+  document.getElementById('proxy-port').value = '';
+}
+
+function renderProxies() {
+  const list = document.getElementById('proxy-list');
+  if (!proxies.length) { list.innerHTML = '<div style="color:var(--dim);font-size:12px">Brak zapisanych proxy.</div>'; return; }
+  list.innerHTML = proxies.map((p, i) => `
+    <div class="proxy-item">
+      <span class="pill custom">SOCKS5</span>
+      <span>${esc(p.host)}:${p.port}</span>
+      ${p.user ? `<span style="color:var(--dim)">(auth)</span>` : ''}
+      <button class="btn danger" onclick="removeProxy(${i})" style="margin-left:auto;padding:4px 8px"><i class="ti ti-trash"></i></button>
+    </div>`).join('');
+}
+
+function removeProxy(i) { proxies.splice(i, 1); localStorage.setItem('proxies', JSON.stringify(proxies)); renderProxies(); }
+
+function updateProxySelect() {
+  const sel = document.getElementById('new-proxy');
+  sel.innerHTML = '<option value="">Brak proxy</option>';
+  proxies.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.host + ':' + p.port;
+    opt.textContent = p.host + ':' + p.port;
+    sel.appendChild(opt);
+  });
+}
+
+// ---- GLOBAL SPAM ----
+function addGlobalSpam() {
+  globalSpamCount++;
+  const id = 'gspam-' + globalSpamCount;
+  const div = document.createElement('div');
+  div.className = 'spam-entry';
+  div.id = id;
+  div.innerHTML = `
+    <input class="cmd" type="text" placeholder="Komenda np. /afk">
+    <input class="interval" type="number" value="60" title="Interwał w sekundach">
+    <span style="font-size:11px;color:var(--muted)">sek</span>
+    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+    <button class="btn danger" onclick="document.getElementById('${id}').remove()"><i class="ti ti-trash"></i></button>`;
+  document.getElementById('global-spam').appendChild(div);
+}
+
+// ---- MODAL HELPERS ----
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); });
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id)); });
+
+// ---- INIT ----
+renderProxies();
+addConsoleLine(null, 'info', 'Panel CloudBot MC uruchomiony');
+</script>
+</body>
+</html>
